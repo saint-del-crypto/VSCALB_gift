@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { pinyin } from 'https://esm.sh/pinyin-pro@3';
 const url='https://nvtbiqphiaeraithijmj.supabase.co', key='sb_publishable_F55iX1i1yBgq4bcq4Vf5AA_R6-OQMo1';
 const db=createClient(url,key,{auth:{storageKey:'vsclab-participant'}}), admin=createClient(url,key,{auth:{storageKey:'vsclab-admin'}});
 const $=s=>document.querySelector(s), notice=$('#notice'); let mode='test';
@@ -7,13 +8,38 @@ function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text
 function box(label,value,cls){const b=el('div','','result-box');b.append(el('small',label),el('div',value,cls));return b}
 async function check(res){if(res.error)throw res.error;return res.data}
 async function init(){let s=await check(await db.auth.getSession());if(!s.session)await check(await db.auth.signInAnonymously());await refresh();let a=await check(await admin.auth.getSession());adminState(!!a.session)}
-function syncHint(){ $('#hintCount').textContent=`${$('#hint').value.length} / 30` }
-function setKeyboardLocked(locked){$('#saveWish').disabled=locked;document.querySelectorAll('.bopomofo button').forEach(b=>b.disabled=locked)}
-const symbols='ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦ';
-for(const symbol of symbols){const b=el('button',symbol);b.type='button';b.setAttribute('aria-label','輸入 '+symbol);b.onclick=()=>{if($('#hint').value.length<30){$('#hint').value+=symbol;$('#hint').setCustomValidity('');syncHint()}};$('#keys').append(b)}
-$('#backspace').onclick=()=>{$('#hint').value=$('#hint').value.slice(0,-1);syncHint()};$('#clearHint').onclick=()=>{$('#hint').value='';syncHint()};
-async function refresh(){const status=await check(await db.rpc('gift_status',{p_mode:mode})), mine=await check(await db.rpc('gift_mine',{p_mode:mode}));$('#statusText').textContent=`已有 ${status.count} 人完成填寫`;$('#statusBadge').textContent=status.drawn?'抽籤已完成':'願望收集中';const out=$('#resultContent');out.replaceChildren();if(!mine){$('#nickname').value='';$('#hint').value='';syncHint();setKeyboardLocked(status.drawn);out.append(el('div','✧','empty'),el('p','填寫願望後，等待管理員開始抽籤。','muted'));return}$('#nickname').value=mine.nickname;$('#hint').value=mine.my_hint;syncHint();setKeyboardLocked(status.drawn);if(!status.drawn){out.append(box('你的收禮編號',mine.receive_code,'code'),el('p','請妥善保存這個編號，尾牙時憑它領取禮物。','muted'));return}out.append(box('你抽到的注音線索',mine.send_hint,'hint'),box('請貼在送出禮物上的編號',mine.send_code,'code'),box('你自己的收禮編號',mine.receive_code,'code'))}
-$('#wishForm').addEventListener('submit',async e=>{e.preventDefault();try{const hint=$('#hint').value.replace(/\s/g,'');if(!hint){$('#hint').setCustomValidity('請使用注音鍵盤輸入願望線索');$('#hint').reportValidity();return}await check(await db.rpc('gift_submit',{p_mode:mode,p_name:$('#nickname').value,p_hint:hint}));await refresh();msg('願望已儲存，請保留目前的瀏覽器資料。')}catch(e){msg(e.message)}});
+const hintInput=$('#hint');
+hintInput.readOnly=false;hintInput.placeholder='例如：吸塵器';hintInput.removeAttribute('maxlength');
+document.querySelector('label[for="hint"]').textContent='你的中文願望';
+document.querySelector('.card .muted').textContent='直接輸入中文品名，完整願望只在本機轉換。';
+document.querySelector('.section-title p').textContent='輸入中文願望，系統自動產生注音線索。';
+document.querySelector('.intro p').textContent='寫下中文願望，讓系統自動產生注音密碼。';
+$('#hintHelp').textContent='僅限 1～30 個中文字，不接受空格、英文、數字或符號。';
+const preview=el('p','','muted');preview.setAttribute('aria-live','polite');
+document.querySelector('.bopomofo').replaceWith(preview);
+const initials={b:'ㄅ',p:'ㄆ',m:'ㄇ',f:'ㄈ',d:'ㄉ',t:'ㄊ',n:'ㄋ',l:'ㄌ',g:'ㄍ',k:'ㄎ',h:'ㄏ',j:'ㄐ',q:'ㄑ',x:'ㄒ',zh:'ㄓ',ch:'ㄔ',sh:'ㄕ',r:'ㄖ',z:'ㄗ',c:'ㄘ',s:'ㄙ',a:'ㄚ',o:'ㄛ',e:'ㄜ',i:'ㄧ',u:'ㄨ',v:'ㄩ','ü':'ㄩ',y:'ㄧ',w:'ㄨ'};
+function convertWish(value){
+ const chars=Array.from(value);
+ if(chars.length<1||chars.length>30||!/^\p{Unified_Ideograph}+$/u.test(value))throw new Error('請輸入 1～30 個純中文字，不可包含其他字元。');
+ const syllables=pinyin(value,{toneType:'none',type:'array'});
+ if(syllables.length!==chars.length)throw new Error('部分中文字無法辨識，請更換用字。');
+ return syllables.map(raw=>{
+ const x=raw.toLowerCase();
+ if(!/^[a-züv]+$/.test(x))throw new Error('部分中文字無法辨識，請更換用字。');
+ if(x.startsWith('yu'))return 'ㄩ';
+ if(x.startsWith('ai'))return 'ㄞ';if(x.startsWith('ei'))return 'ㄟ';if(x.startsWith('ao'))return 'ㄠ';if(x.startsWith('ou'))return 'ㄡ';
+ if(x.startsWith('ang'))return 'ㄤ';if(x.startsWith('eng'))return 'ㄥ';if(x.startsWith('an'))return 'ㄢ';if(x.startsWith('en'))return 'ㄣ';if(x==='er')return 'ㄦ';
+ const b=initials[x.slice(0,2)]||initials[x[0]];if(!b)throw new Error('無法轉換注音');return b;
+ }).join('');
+}
+let composing=false;
+function syncHint(){hintInput.setCustomValidity('');if(!hintInput.value){preview.textContent='';return}try{preview.textContent='自動轉換：'+convertWish(hintInput.value)}catch(e){preview.textContent=e.message;hintInput.setCustomValidity(e.message)}}
+hintInput.addEventListener('compositionstart',()=>{composing=true;hintInput.setCustomValidity('')});
+hintInput.addEventListener('compositionend',()=>{composing=false;syncHint()});
+hintInput.addEventListener('input',e=>{if(!composing&&!e.isComposing)syncHint()});
+function setKeyboardLocked(locked){$('#saveWish').disabled=locked;hintInput.disabled=locked}
+async function refresh(){const status=await check(await db.rpc('gift_status',{p_mode:mode})), mine=await check(await db.rpc('gift_mine',{p_mode:mode}));$('#statusText').textContent=`已有 ${status.count} 人完成填寫`;$('#statusBadge').textContent=status.drawn?'抽籤已完成':'願望收集中';const out=$('#resultContent');out.replaceChildren();if(!mine){$('#nickname').value='';$('#hint').value='';syncHint();setKeyboardLocked(status.drawn);out.append(el('div','✧','empty'),el('p','填寫願望後，等待管理員開始抽籤。','muted'));return}$('#nickname').value=mine.nickname;$('#hint').value='';syncHint();preview.textContent='已儲存線索：'+mine.my_hint;setKeyboardLocked(status.drawn);if(!status.drawn){out.append(box('你的收禮編號',mine.receive_code,'code'),el('p','請妥善保存這個編號，尾牙時憑它領取禮物。','muted'));return}out.append(box('你抽到的注音線索',mine.send_hint,'hint'),box('請貼在送出禮物上的編號',mine.send_code,'code'),box('你自己的收禮編號',mine.receive_code,'code'))}
+$('#wishForm').addEventListener('submit',async e=>{e.preventDefault();try{if(composing)return;const hint=convertWish(hintInput.value);await check(await db.rpc('gift_submit',{p_mode:mode,p_name:$('#nickname').value,p_hint:hint}));await refresh();msg('願望已儲存，請保留目前的瀏覽器資料。')}catch(e){msg(e.message)}});
 $('#refresh').onclick=()=>refresh().catch(e=>msg(e.message));$('#adminOpen').onclick=()=>$('#adminDialog').showModal();$('#closeDialog').onclick=()=>$('#adminDialog').close();$('#closeAdmin').onclick=()=>$('#adminDialog').close();
 function adminState(on){$('#adminMode').textContent='目前操作：'+(mode==='test'?'測試模式':'正式模式');$('#adminForm').hidden=on;$('#adminActions').hidden=!on;$('#adminPassword').value=''}
 $('#adminForm').onsubmit=async e=>{e.preventDefault();try{await check(await admin.auth.signInWithPassword({email:$('#adminEmail').value,password:$('#adminPassword').value}));adminState(true)}catch(e){msg('管理員登入失敗：'+e.message)}};

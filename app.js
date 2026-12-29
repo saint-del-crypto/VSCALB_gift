@@ -40,12 +40,40 @@ hintInput.addEventListener('input',e=>{if(!composing&&!e.isComposing)syncHint()}
 function setKeyboardLocked(locked){$('#saveWish').disabled=locked;hintInput.disabled=locked;$('#nickname').disabled=locked}
 async function refresh(){setKeyboardLocked(true);mode=await check(await db.rpc('gift_active_mode'));if(!['test','live'].includes(mode))throw new Error('活動尚未設定');$('#mode').value=mode;$('#adminMode').textContent='目前操作：'+(mode==='test'?'測試模式':'正式模式');$('#resetTest').hidden=mode!=='test';const status=await check(await db.rpc('gift_status',{p_mode:mode})), mine=await check(await db.rpc('gift_mine',{p_mode:mode}));$('#statusText').textContent=`已有 ${status.count} 人完成填寫`;$('#statusBadge').textContent=status.drawn?'抽籤已完成':'願望收集中';const out=$('#resultContent');out.replaceChildren();if(!mine){$('#nickname').value='';$('#hint').value='';syncHint();setKeyboardLocked(status.drawn);out.append(el('p','填寫願望後，等待管理員開始抽籤。','muted'));return}$('#nickname').value=mine.nickname;$('#hint').value=mine.my_wish||'';syncHint();preview.textContent='已儲存線索：'+mine.my_hint;setKeyboardLocked(status.drawn);if(!status.drawn){out.append(box('你的收禮編號',mine.receive_code,'code'),el('p','請妥善保存這個編號，尾牙時憑它領取禮物。','muted'));return}out.append(box('你抽到的注音線索',mine.send_hint,'hint'),box('請貼在送出禮物上的編號',mine.send_code,'code'),box('你自己的收禮編號',mine.receive_code,'code'))}
 $('#wishForm').addEventListener('submit',async e=>{e.preventDefault();try{if(composing||!mode)return;const hint=convertWish(hintInput.value);await check(await db.rpc('gift_submit_full',{p_mode:mode,p_name:$('#nickname').value,p_hint:hint,p_wish:hintInput.value}));await refresh();msg('資料已儲存。')}catch(e){msg(e.message)}});
-$('#refresh').onclick=()=>refresh().catch(e=>msg(e.message));$('#adminOpen').onclick=()=>{$('#adminDialog').showModal();};$('#closeDialog').onclick=()=>$('#adminDialog').close();$('#closeAdmin').onclick=()=>$('#adminDialog').close();
+$('#refresh').onclick=()=>refresh().catch(e=>msg(e.message));$('#adminOpen').onclick=()=>{$('#adminDialog').showModal();if(!$('#adminActions').hidden)loadAdminData();};$('#closeDialog').onclick=()=>$('#adminDialog').close();$('#closeAdmin').onclick=()=>$('#adminDialog').close();
 function adminState(on){$('#adminMode').textContent='目前操作：'+(mode==='test'?'測試模式':'正式模式');$('#adminForm').hidden=on;$('#adminActions').hidden=!on;$('#adminPassword').value=''}
-$('#adminForm').onsubmit=async e=>{e.preventDefault();try{await check(await admin.auth.signInWithPassword({email:$('#adminEmail').value,password:$('#adminPassword').value}));adminState(true)}catch(e){msg('管理員登入失敗：'+e.message)}};
-$('#signout').onclick=async()=>{await admin.auth.signOut();adminState(false)};
-$('#draw').onclick=async()=>{if(!confirm(`確定要對「${mode==='test'?'測試模式':'正式模式'}」開始抽籤？抽籤後會鎖定，不能重抽。`))return;try{let r=await check(await admin.rpc('gift_draw',{p_mode:mode}));$('#adminDialog').close();await refresh();msg(`抽籤完成，共 ${r.count} 人。`)}catch(e){msg('無法抽籤：'+e.message)}};
+$('#adminForm').onsubmit=async e=>{e.preventDefault();try{await check(await admin.auth.signInWithPassword({email:$('#adminEmail').value,password:$('#adminPassword').value}));adminState(true);$('#dataMode').value=mode||'test';await loadAdminData()}catch(e){msg('管理員登入失敗：'+e.message)}};
+$('#signout').onclick=async()=>{await admin.auth.signOut();clearAdminData();$('#adminEmail').value='';adminState(false)};
+$('#draw').onclick=async()=>{if(!confirm(`確定要對「${mode==='test'?'測試模式':'正式模式'}」開始抽籤？抽籤後會鎖定，不能重抽。`))return;try{let r=await check(await admin.rpc('gift_draw',{p_mode:mode}));$('#adminDialog').close();await refresh();msg(`抽籤完成，共 ${r.count} 人。`);await loadAdminData()}catch(e){msg('無法抽籤：'+e.message)}};
 setKeyboardLocked(true);init().catch(e=>msg('連線或登入失敗：'+e.message+'。請確認已完成資料庫設定並啟用匿名登入。'));
 
-$('#mode').onchange=async e=>{const next=e.target.value;if(!confirm('確定切換全站活動模式？所有參加者重新整理後將使用新模式。')){e.target.value=mode;return}try{await check(await admin.rpc('gift_set_mode',{p_mode:next}));await refresh();msg('活動模式已更新。')}catch(e){e.target.value=mode;msg(e.message)}};
-$('#resetTest').onclick=async()=>{if(!confirm('確定刪除所有測試資料？正式資料不受影響。'))return;try{await check(await admin.rpc('gift_reset_test'));await refresh();msg('測試資料已清除。')}catch(e){msg(e.message)}};
+$('#mode').onchange=async e=>{const next=e.target.value;if(!confirm('確定切換全站活動模式？所有參加者重新整理後將使用新模式。')){e.target.value=mode;return}try{await check(await admin.rpc('gift_set_mode',{p_mode:next}));await refresh();msg('活動模式已更新。');$('#dataMode').value=mode;await loadAdminData()}catch(e){e.target.value=mode;msg(e.message)}};
+$('#resetTest').onclick=async()=>{if(!confirm('確定刪除所有測試資料？正式資料不受影響。'))return;try{await check(await admin.rpc('gift_reset_test'));await refresh();msg('測試資料已清除。');await loadAdminData()}catch(e){msg(e.message)}};
+
+let adminRows=[], dataRequest=0;
+const dataFields=['name','wish','hint','receive_code','recipient_name','recipient_wish','send_code'];
+function clearAdminData(){dataRequest++;adminRows=[];$('#dataTable tbody').replaceChildren();$('#dataSummary').textContent='';$('#exportData').disabled=true}
+function filteredRows(){const q=$('#dataSearch').value.trim().toLowerCase();return adminRows.filter(r=>dataFields.some(k=>String(r[k]??'').toLowerCase().includes(q)))}
+function renderAdminData(){
+ const rows=filteredRows(), body=$('#dataTable tbody');body.replaceChildren();
+ const counts=new Map();for(const r of adminRows){const k=r.name.trim();counts.set(k,(counts.get(k)||0)+1)}
+ for(const r of rows){const tr=el('tr','');for(const k of dataFields){const td=el('td',r[k]??'—');if(k==='name'&&counts.get(r.name.trim())>1){td.textContent+='（重複）';td.className='data-warning'}tr.append(td)}body.append(tr)}
+ const paired=adminRows.filter(r=>r.send_code).length;
+ const duplicateNames=[...counts.values()].filter(n=>n>1).length;
+ const invalid=adminRows.filter(r=>r.self_match||!r.wish||!/^(?!000)[0-9]{3}$/.test(r.receive_code)).length;
+ const duplicateTargets=paired-new Set(adminRows.filter(r=>r.send_code).map(r=>r.send_code)).size;
+ $('#dataSummary').textContent='登記 '+adminRows.length+'｜配對 '+paired+'｜顯示 '+rows.length+'｜重複姓名 '+duplicateNames+' 組｜缺願望／編號異常／自配 '+invalid+' 筆｜重複配對 '+duplicateTargets;
+ $('#exportData').disabled=rows.length===0;
+}
+async function loadAdminData(){
+ clearAdminData();const req=dataRequest;$('#dataSummary').textContent='載入中…';
+ try{const rows=await check(await admin.rpc('gift_admin_entries',{p_mode:$('#dataMode').value}));if(req!==dataRequest||$('#adminActions').hidden)return;adminRows=rows||[];renderAdminData()}catch(e){if(req===dataRequest)$('#dataSummary').textContent='無法載入：'+e.message}
+}
+$('#loadData').onclick=loadAdminData;$('#dataMode').onchange=loadAdminData;$('#dataSearch').oninput=renderAdminData;
+$('#exportData').onclick=()=>{
+ if($('#adminActions').hidden)return;
+ const cell=v=>{let x=String(v??'');if(/^[\s]*[=+\-@\t\r\n]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'};
+ const lines=[['姓名','完整願望','注音','收禮編號','送禮對象','對方願望','送禮編號'].map(cell).join(','),...filteredRows().map(r=>dataFields.map(k=>cell(r[k])).join(','))];
+ const blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}), url=URL.createObjectURL(blob), a=document.createElement('a');a.href=url;a.download='VSCLAB-'+$('#dataMode').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$('#adminDialog').addEventListener('close',clearAdminData);

@@ -1,7 +1,7 @@
 @font-face{font-family:Cubic;src:url(Cubic_11.woff2) format("woff2");font-display:swap}
 *{box-sizing:border-box}[hidden]{display:none!important}
-:root{--sky:#1b1f3b;--skytext:#eef2ff;--panel:#eef2ff;--ink:#0b0d1f;--text:#1b1f3b;--gold:#ffcc33;--red:#c22f45;--grass:#3fa34d}
-:root[data-theme=light]{--sky:#8fd3ff;--skytext:#10163a}
+:root{color-scheme:light;--sky:#8fd3ff;--skytext:#10163a;--panel:#eef2ff;--ink:#0b0d1f;--text:#1b1f3b;--gold:#ffcc33;--red:#c22f45;--grass:#3fa34d}
+
 body{margin:0;background:var(--sky);color:var(--skytext);font-family:Cubic,"Microsoft JhengHei",monospace;font-size:17px;line-height:1.6;-webkit-font-smoothing:none}
 .nav,main{max-width:880px;margin:auto;padding:14px 18px}.nav{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
 .brand{color:inherit;text-decoration:none;font-size:22px}.nav-actions{display:flex;gap:16px;padding:4px}

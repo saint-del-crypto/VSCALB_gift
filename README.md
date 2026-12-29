@@ -2,7 +2,7 @@
 
 GitHub Pages 前端，Supabase Auth 與 PostgreSQL 後端。第一次使用需要在 Supabase 設定：
 
-1. Authentication 開啟 anonymous sign-ins，並確認管理員 andy85670@gmail.com 為已驗證帳戶。
+1. Authentication 開啟 anonymous sign-ins，並確認管理員 andyXXXXXX@gmail.com 為已驗證帳戶。
 2. SQL Editor 貼上 schema.sql 執行一次（執行前請確認是新專案）。這個腳本建立 private schema、表與授權受限的 RPC。
 3. GitHub 儲存庫 Settings → Pages，Source 選 Deploy from a branch，選 main / root。
 4. 使用兩個獨立瀏覽器或無痕視窗測試填寫；管理員登入並抽籤，檢查結果、編號、不可重抽與不可編輯。確認後另建新專案或人工清除測試資料再正式使用；本版本沒有重置功能。

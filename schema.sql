@@ -5,6 +5,9 @@ revoke all on schema gift_private from public, anon, authenticated;
 create table gift_private.events (mode text primary key check(mode in ('test','live')), drawn boolean not null default false);
 insert into gift_private.events(mode) values ('test'),('live');
 create table gift_private.entries (mode text not null references gift_private.events(mode), uid uuid not null references auth.users(id), nickname text not null, hint text not null, gift_code text not null, recipient uuid references auth.users(id), primary key(mode,uid), unique(mode,gift_code), unique(mode,recipient), foreign key(mode,recipient) references gift_private.entries(mode,uid));
+-- 拒絕一般角色直接讀寫；安全定義者函式以擁有者權限運行並自行驗證呼叫者。
+alter table gift_private.events enable row level security;
+alter table gift_private.entries enable row level security;
 revoke all on all tables in schema gift_private from public, anon, authenticated;
 create function gift_private.check_mode(m text) returns void language plpgsql set search_path='' as $$ begin if m is null or m not in ('test','live') then raise exception '模式錯誤'; end if; end $$;
 create function gift_private.check_admin() returns void language plpgsql security definer set search_path='' as $$ begin if auth.uid() is null or not exists(select 1 from auth.users where id=auth.uid() and lower(email)='andy85670@gmail.com' and email_confirmed_at is not null) then raise exception '僅限管理員'; end if; end $$;
@@ -35,6 +38,7 @@ begin
  return jsonb_build_object('drawn',true,'count',n);
 end $$;
 create function public.gift_reset_test() returns void language plpgsql security definer set search_path='' as $$ begin perform gift_private.check_admin(); perform 1 from gift_private.events where mode='test' for update; update gift_private.entries set recipient=null where mode='test'; delete from gift_private.entries where mode='test'; update gift_private.events set drawn=false where mode='test'; end $$;
+revoke execute on all functions in schema gift_private from public, anon, authenticated;
 revoke execute on function public.gift_status(text), public.gift_submit(text,text,text), public.gift_mine(text), public.gift_draw(text), public.gift_reset_test() from public, anon;
 grant execute on function public.gift_status(text), public.gift_submit(text,text,text), public.gift_mine(text), public.gift_draw(text), public.gift_reset_test() to authenticated;
 commit;

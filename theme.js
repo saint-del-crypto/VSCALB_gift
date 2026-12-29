@@ -1,1 +1,5 @@
 (()=>{const root=document.documentElement,b=document.getElementById('themeToggle');function render(){const dark=root.dataset.theme!=='light';b.textContent=dark?'☀ 淺色':'☾ 深色';b.setAttribute('aria-label',dark?'切換至淺色模式':'切換至深色模式')}b.addEventListener('click',()=>{root.dataset.theme=root.dataset.theme==='light'?'dark':'light';try{localStorage.setItem('vsclab-theme',root.dataset.theme)}catch(e){}render()});render()})();
+(()=>{const C={k:'#1b1f3b',w:'#eef2ff',b:'#38d1ff',g:'#8b93b8',y:'#ffcc33',r:'#e0475b'};
+const draw=(id,rows)=>{const el=document.getElementById(id);if(el)el.innerHTML='<svg viewBox="0 0 12 '+rows.length+'" width="100%" shape-rendering="crispEdges">'+rows.map((r,y)=>[...r].map((c,x)=>C[c]?`<rect x="${x}" y="${y}" width="1" height="1" fill="${C[c]}"/>`:'').join('')).join('')+'</svg>'};
+draw('robot',['.....yy.....','..kkkkkkkk..','..kwwwwwwk..','..kwkkkkwk..','..kwkbbkwk..','..kwkkkkwk..','..kkkkkkkk..','.kkggggggkk.','.k.gggggg.k.','...kk..kk...','..kkk..kkk..']);
+draw('gift',['..kk....kk..','.kyyk..kyyk.','.kyyykkyyyk.','kkkkkyykkkkk','krrrryyrrrrk','kkkkkyykkkkk','.krrryyrrrk.','.krrryyrrrk.','.krrryyrrrk.','.krrryyrrrk.','.kkkkkkkkkk.'])})();
